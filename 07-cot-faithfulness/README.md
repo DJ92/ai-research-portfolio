@@ -2,7 +2,7 @@
 
 Tools for testing whether Chain-of-Thought reasoning drives a model's answer or is post-hoc rationalization.
 
-**Status:** in progress. The code runs against a mock model only, and all 34 tests pass. No live-model results are published yet.
+**Status:** in progress. The code runs against a mock model only, and all 35 tests pass. No live-model results are published yet.
 
 ## 📖 Overview
 
@@ -184,7 +184,7 @@ Test modules:
 - `test_faithfulness.py`: Faithfulness analysis
 - `test_interventions.py`: Counterfactual interventions
 
-All 34 tests pass. The failure classifier has no tests yet.
+All 35 tests pass. The failure classifier has no tests yet.
 
 ## Criteria and Design
 

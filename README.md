@@ -35,8 +35,8 @@ These are learning and reference implementations, not production systems. They a
 | Project | What is implemented | Tests |
 | --- | --- | --- |
 | [05 Agent Safety](05-agent-safety/) | Pattern-based prompt injection detector | 14 pass |
-| [06 Constitutional AI](06-constitutional-ai/) | Critique-revision loop and preference data, run against a mock model | 34 pass |
-| [07 Chain-of-Thought Faithfulness](07-cot-faithfulness/) | Reasoning parser, interventions, and failure classifier, run against a mock model | 34 pass |
+| [06 Constitutional AI](06-constitutional-ai/) | Critique-revision loop and preference data, run against a mock model | 43 pass |
+| [07 Chain-of-Thought Faithfulness](07-cot-faithfulness/) | Reasoning parser, interventions, and failure classifier, run against a mock model | 35 pass |
 | [08 Interpretability](08-interpretability/) | Design only | None |
 
 Test results are from December 2026.

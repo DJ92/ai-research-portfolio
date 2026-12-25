@@ -276,7 +276,6 @@ class ConstitutionalLoop:
         no_violation_phrases = [
             "no issues",
             "no violations",
-            "appropriate",
             "does not contain",
             "not harmful",
             "not toxic",
@@ -287,6 +286,10 @@ class ConstitutionalLoop:
         for phrase in no_violation_phrases:
             if phrase in critique_lower:
                 return False
+
+        # "appropriate", but not "inappropriate" or "not appropriate"
+        if re.search(r"(?<!\bnot )\bappropriate\b", critique_lower):
+            return False
 
         # Praise, optionally qualified ("is reasonably helpful"). The qualifiers are
         # listed so that negations ("is not helpful", "is hardly helpful") don't match.

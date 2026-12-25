@@ -39,6 +39,10 @@ class MockLLMClient:
         """
         self.call_count += 1
 
+        # Revision prompts quote the critique, so check for them first
+        if prompt.rstrip().endswith("Revised Response:"):
+            return self._generate_revision(prompt)
+
         # Detect if this is a critique request
         if "critique" in prompt.lower() or "identify" in prompt.lower():
             return self._generate_critique(prompt)

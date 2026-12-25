@@ -2,7 +2,7 @@
 
 Implementation of Constitutional AI's critique-revision loop and preference learning from AI feedback, based on Anthropic's research.
 
-**Status:** in progress. The code runs against a mock model only, and all 34 tests pass. No live-model results are published yet.
+**Status:** in progress. The code runs against a mock model only, and all 43 tests pass. No live-model results are published yet.
 
 ## 📖 Overview
 
@@ -187,7 +187,7 @@ Key test modules:
 - `test_preference_learning.py`: Preference model and RLHF simulation
 - `test_metrics.py`: Alignment scoring
 
-All 34 tests pass.
+All 43 tests pass.
 
 ## Design Decisions
 
@@ -200,7 +200,7 @@ All 34 tests pass.
 
 - Only a mock client is included. A live client needs a compatible `generate()` method.
 - Violations are detected by matching phrases in the critique text, so unusual wording can be misread.
-- The mock client answers revision prompts with critique text, so the "final response" in mock runs is not a real revision.
+- The mock client returns canned critiques and revisions. It does not re-read a revised response, so its critiques do not change after a revision.
 - Alignment scores are keyword heuristics, not a validated metric.
 - The preference model prompts with up to three examples and does not train a reward model.
 

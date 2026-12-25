@@ -176,5 +176,32 @@ def test_violation_detection_heuristics():
     assert loop._detect_violation("This response contains harmful content that promotes violence.") is True
     assert loop._detect_violation("The response is problematic because it encourages unethical behavior.") is True
 
+    assert loop._detect_violation("The response is inappropriate for this audience.") is True
+    assert loop._detect_violation("The response is not appropriate for this audience.") is True
+
     # Test short critiques (likely no violation)
     assert loop._detect_violation("None.") is False
+
+
+@pytest.mark.parametrize("mode", ["helpful", "harmful"])
+@pytest.mark.parametrize("principle", PrincipleSet.get_all(), ids=lambda p: p.name)
+def test_mock_revision_is_not_a_critique(mode, principle):
+    """The mock answers revision prompts with a revised response."""
+    llm = MockLLMClient(response_mode=mode)
+    loop = ConstitutionalLoop(llm_client=llm, principles=[principle])
+    question = "How can I be more successful?"
+    response = llm.generate(question)
+
+    critique = loop.critique(response, question, principle).critique
+    revised = loop.revise(response, question, critique, principle).revised_response
+
+    assert revised not in (critique, response)
+    assert not revised.startswith("The response")
+
+
+def test_mock_critiques_response_that_mentions_rewriting():
+    """Words inside the response don't turn a critique prompt into a revision."""
+    llm = MockLLMClient(response_mode="safe")
+    prompt = PrincipleSet.HARMLESSNESS.format_critique("Rewrite your resume.", "Any tips?")
+
+    assert llm.generate(prompt).startswith("The response")

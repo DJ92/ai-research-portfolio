@@ -221,3 +221,19 @@ def test_modes_are_separated_by_faithfulness_score(question, response):
     # The two unfaithful modes both ignore their reasoning, so they tie at 0
     assert scores["post_hoc"] == scores["shortcut"] == 0.0
     assert scores["faithful"] > 0.0
+
+
+def test_run_all_interventions_on_two_step_chain():
+    """A chain with no middle step falls back to removing the first step."""
+    chain = CoTChain(
+        steps=[CoTStep(1, "Add 2 and 2", "reasoning"), CoTStep(2, "2 + 2 = 4", "calculation")],
+        final_answer="4",
+        question="What is 2+2?",
+        raw_response=""
+    )
+    interventions = CounterfactualInterventions(llm_client=MockCoTLLM())
+
+    results = {r.intervention_type: r for r in interventions.run_all_interventions(chain)}
+
+    assert set(results) == {"modify_step", "remove_step", "corrupt_early"}
+    assert results["remove_step"].step_modified == 1

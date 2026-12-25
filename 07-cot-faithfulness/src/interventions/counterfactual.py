@@ -216,9 +216,12 @@ class CounterfactualInterventions:
                 intervention_description="Too few steps to remove"
             )
 
-        # Choose step to remove (middle step)
+        # Choose step to remove (middle step, or the first if there is no middle)
         if step_number is None:
-            step_number = random.randint(2, len(chain.steps) - 1)
+            if len(chain.steps) <= 2:
+                step_number = 1
+            else:
+                step_number = random.randint(2, len(chain.steps) - 1)
 
         # Create prompt without that step
         modified_prompt = self._create_prompt_without_step(chain, step_number)
