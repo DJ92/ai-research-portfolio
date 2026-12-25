@@ -1,6 +1,8 @@
 # LLM Pre-training Techniques
 
-Implementing and comparing different pre-training objectives to understand how language models learn from unlabeled text.
+Causal and masked language modeling objectives with a small training loop.
+
+**Status:** objectives implemented and tested (11 tests). The trainer and dataset have no tests yet, and no training results are published.
 
 ## 📖 Overview
 
@@ -85,170 +87,56 @@ Masking strategy:
 | Special tokens | None | [MASK], [CLS], [SEP] |
 | Inference | Same as training | Different (no [MASK]) |
 
-## 📊 Implementation Details
+## 📊 What Is Implemented
 
-### Data Preparation
+| Module | Contents |
+| --- | --- |
+| `src/objectives/clm.py` | Shifted next-token loss, perplexity, and generation |
+| `src/objectives/mlm.py` | BERT-style 80/10/10 masking and masked-token loss |
+| `src/training/trainer.py` | AdamW, warmup and cosine decay, gradient accumulation, clipping, and validation |
+| `src/data/dataset.py` | In-memory token dataset and a random dataset for smoke tests |
 
-```python
-from data import PretrainingDataset, TextTokenizer
+## 🔬 Planned Experiments
 
-# Tokenize text corpus
-tokenizer = TextTokenizer(vocab_size=50000)
-dataset = PretrainingDataset(
-    data_path="data/wikitext-103",
-    tokenizer=tokenizer,
-    seq_len=512,
-    objective="clm"  # or "mlm"
-)
-```
+None of these has been run yet:
 
-### CLM Training
-
-```python
-from objectives import CausalLanguageModeling
-from training import PreTrainer
-
-# Initialize CLM objective
-clm = CausalLanguageModeling(model, tokenizer)
-
-# Train
-trainer = PreTrainer(
-    model=model,
-    objective=clm,
-    dataset=dataset,
-    batch_size=32,
-    learning_rate=3e-4,
-    max_steps=10000
-)
-
-trainer.train()
-```
-
-### MLM Training
-
-```python
-from objectives import MaskedLanguageModeling
-
-# Initialize MLM objective with masking strategy
-mlm = MaskedLanguageModeling(
-    model,
-    tokenizer,
-    mask_prob=0.15,
-    mask_token_prob=0.8,
-    random_token_prob=0.1
-)
-
-# Train (same interface as CLM)
-trainer = PreTrainer(
-    model=model,
-    objective=mlm,
-    dataset=dataset,
-    batch_size=32,
-    learning_rate=1e-4,
-    max_steps=10000
-)
-
-trainer.train()
-```
-
-## 🔬 Experiments
-
-### Experiment 1: CLM vs MLM Convergence
-
-**Setup:** Train small models (6 layers, 512d) on WikiText-103
-
-**Metrics:** Perplexity on held-out set
-
-**Expected Results:**
-- CLM: Faster initial convergence, lower final perplexity on test
-- MLM: Better for downstream classification tasks
-
-### Experiment 2: Scaling Laws
-
-**Question:** How does loss scale with model size and compute?
-
-**Setup:** Train models of different sizes (25M, 50M, 100M, 200M params)
-
-**Expected:** `Loss ∝ (Params)^(-α)` where α ≈ 0.35-0.40
-
-### Experiment 3: Data Quality Impact
-
-**Setup:** Train on:
-1. High-quality: Wikipedia, books
-2. Medium-quality: Common Crawl (filtered)
-3. Low-quality: Common Crawl (unfiltered)
-
-**Metrics:**
-- Perplexity on clean test set
-- Performance on downstream tasks
-
-**Expected:** Large quality differences even with same quantity
-
-### Experiment 4: Learning Curve Analysis
-
-**Track:**
-- Training loss over time
-- Validation perplexity
-- Gradient norms
-- Learning rate schedule
-
-## 📈 Expected Results
-
-### CLM Results (WikiText-103)
-
-| Model Size | Steps | Perplexity | Training Time |
-|------------|-------|------------|---------------|
-| 25M | 10K | 42.3 | 2h |
-| 50M | 10K | 35.7 | 4h |
-| 100M | 10K | 28.1 | 8h |
-
-### MLM Results (WikiText-103)
-
-| Model Size | Steps | MLM Loss | Accuracy |
-|------------|-------|----------|----------|
-| 25M | 10K | 3.21 | 62.3% |
-| 50M | 10K | 2.87 | 68.1% |
-| 100M | 10K | 2.45 | 74.5% |
+1. **CLM vs MLM:** compare convergence and downstream performance at the same model size.
+2. **Scaling:** measure loss against model size and compute.
+3. **Data quality:** compare filtered and unfiltered corpora at equal token counts.
+4. **Learning curves:** track loss, validation perplexity, and gradient norms.
 
 ## 🚀 Usage
 
-### Quick Start: CLM Training
+A smoke-test run on random tokens. Pass any model that maps `input_ids` to logits:
 
 ```python
-from models import create_gpt_small
-from objectives import CausalLanguageModeling
-from data import PretrainingDataset
-from training import PreTrainer
+import torch.nn as nn
+from src.data.dataset import create_dummy_dataset
+from src.objectives import CausalLanguageModeling
+from src.training.trainer import PreTrainer
 
-# Load model
-model = create_gpt_small(vocab_size=50000)
+class TinyLM(nn.Module):
+    def __init__(self, vocab_size=1000, d_model=64):
+        super().__init__()
+        self.embedding = nn.Embedding(vocab_size, d_model)
+        self.output = nn.Linear(d_model, vocab_size)
 
-# Prepare data
-dataset = PretrainingDataset(
-    data_path="data/wikitext-103",
-    seq_len=512,
-    objective="clm"
-)
+    def forward(self, input_ids, attention_mask=None):
+        return self.output(self.embedding(input_ids))
 
-# Train
+model = TinyLM()
 trainer = PreTrainer(
     model=model,
     objective=CausalLanguageModeling(model),
-    dataset=dataset
+    train_dataset=create_dummy_dataset(num_examples=64, seq_len=32),
+    batch_size=8,
+    max_steps=10,
+    warmup_steps=2,
 )
-
-trainer.train(max_steps=10000)
+trainer.train()
 ```
 
-### Evaluation
-
-```python
-from evaluation import evaluate_perplexity
-
-# Evaluate on test set
-perplexity = evaluate_perplexity(model, test_dataset)
-print(f"Test Perplexity: {perplexity:.2f}")
-```
+For masked language modeling, use `MaskedLanguageModeling(model, mask_token_id=..., vocab_size=...)` as the objective.
 
 ## 🧪 Testing
 
@@ -262,11 +150,8 @@ pytest tests/ -v --cov=src --cov-report=term-missing
 - ✅ CLM loss computation correctness
 - ✅ MLM masking strategy (80/10/10 split)
 - ✅ Perplexity calculation
-- ✅ Data loading and batching
-- ✅ Gradient accumulation
-- ✅ Learning rate scheduling
-
-Expected coverage: **90%+**
+- ✅ Padding and special-token handling
+- ✅ Gradient flow
 
 ## 📚 Key Insights
 
@@ -298,28 +183,11 @@ This forces compression of world knowledge into parameters.
 
 ### 3. Scaling Laws
 
-**Observation:** Loss follows power law with model size
-
-```
-Loss(N) = (N_c / N)^α + L_∞
-
-Where:
-- N = number of parameters
-- N_c = crossover scale
-- α ≈ 0.35-0.40
-- L_∞ = irreducible loss
-```
-
-**Implication:** Doubling model size gives consistent improvement
+Kaplan et al. (2020) found that loss falls as a power law in model size, data, and compute. Hoffmann et al. (2022) later showed that model size and training tokens should grow together for a fixed compute budget.
 
 ### 4. Data Quality Matters
 
-**Surprising result:** 100B tokens of high-quality data > 1T tokens of low-quality
-
-**Why:**
-- Model learns patterns in training data
-- Garbage in, garbage out
-- Deduplication and filtering are critical
+Models learn whatever patterns the corpus contains, so deduplication and filtering matter alongside token count.
 
 ## 🔮 Future Work
 
@@ -339,4 +207,4 @@ Where:
 
 ---
 
-*This project demonstrates understanding of pre-training objectives and their impact on model capabilities.*
+*Part of the [AI Research Portfolio](../README.md)*

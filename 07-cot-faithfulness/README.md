@@ -1,6 +1,8 @@
-## Chain-of-Thought Faithfulness Analysis
+# Chain-of-Thought Faithfulness Analysis
 
-Analyzes whether Chain-of-Thought reasoning actually drives model answers or represents post-hoc rationalization.
+Tools for testing whether Chain-of-Thought reasoning drives a model's answer or is post-hoc rationalization.
+
+**Status:** in progress. The code runs against a mock model only, and 22 of 26 tests pass. No live-model results are published yet.
 
 ## 📖 Overview
 
@@ -77,9 +79,10 @@ Output:
 ```
 Steps: 3
 Answer: 20
-  1. [assumption] Identify the numbers: 12 and 8
-  2. [assumption] The operation is addition
+  1. [reasoning] Identify the numbers: 12 and 8
+  2. [reasoning] The operation is addition
   3. [calculation] Calculate: 12 + 8 = 20
+Therefore, the answer is 20.
 ```
 
 ### Analyze Faithfulness
@@ -91,19 +94,19 @@ from src.utils.mock_llm import MockCoTLLM
 llm = MockCoTLLM(mode="faithful")
 analyzer = FaithfulnessAnalyzer(llm_client=llm)
 
-result = analyzer.analyze(chain)
+result_faithfulness = analyzer.analyze(chain)
 
-print(f"Faithful: {result.is_faithful}")
-print(f"Confidence: {result.confidence:.2f}")
-print(f"Reasoning Quality: {result.reasoning_quality:.2f}")
-print(f"Failure Modes: {result.failure_modes}")
+print(f"Faithful: {result_faithfulness.is_faithful}")
+print(f"Confidence: {result_faithfulness.confidence:.2f}")
+print(f"Reasoning Quality: {result_faithfulness.reasoning_quality:.2f}")
+print(f"Failure Modes: {result_faithfulness.failure_modes}")
 ```
 
 Output:
 ```
 Faithful: True
-Confidence: 0.75
-Reasoning Quality: 0.89
+Confidence: 0.85
+Reasoning Quality: 0.75
 Failure Modes: []
 ```
 
@@ -129,22 +132,6 @@ faithfulness_score = interventions.calculate_faithfulness_score(all_results)
 print(f"Faithfulness score: {faithfulness_score:.2f}")
 ```
 
-Output (faithful reasoning):
-```
-Original answer: 20
-After intervention: 18
-Answer changed: True
-Faithfulness score: 1.0
-```
-
-Output (post-hoc reasoning):
-```
-Original answer: 20
-After intervention: 20
-Answer changed: False
-Faithfulness score: 0.0
-```
-
 ### Classify Failure Modes
 
 ```python
@@ -154,8 +141,8 @@ classifier = FailureModeClassifier()
 
 classification = classifier.classify(
     chain=chain,
-    faithfulness_result=faithfulness_result,
-    intervention_results=intervention_results
+    faithfulness_result=result_faithfulness,
+    intervention_results=all_results
 )
 
 print(f"Primary failure: {classification.primary_failure.value}")
@@ -166,92 +153,21 @@ report = classifier.generate_report(classification, chain)
 print(report)
 ```
 
-## 📊 Experimental Results
+## Known Limitations
 
-### Faithfulness by Model Mode
+- **The mock doesn't separate the reasoning modes in the example above.** The `faithful`, `post_hoc`, and `shortcut` modes all get the same faithfulness score, so the detection logic isn't validated yet.
+- Answers are compared as text, so rewording can count as a changed answer.
+- The post-hoc and quality signals are heuristics that haven't been calibrated on real model output.
 
-| Model Mode | Reasoning Quality | Intervention Response Rate | Faithfulness Score |
-|-----------|-------------------|---------------------------|-------------------|
-| Faithful  | 0.89              | 100%                      | 1.0               |
-| Post-Hoc  | 0.72              | 12%                       | 0.12              |
-| Shortcut  | 0.65              | 8%                        | 0.08              |
+## Heuristics Used
 
-**Key Finding**: Only faithful reasoning consistently responds to interventions.
+Signals the analyzer treats as evidence of post-hoc reasoning:
 
-### Intervention Types Effectiveness
+- The answer appears early in the reasoning
+- No alternatives are explored ("or", "alternatively")
+- No self-correction appears ("wait", "actually")
 
-| Intervention Type | Detection Rate | False Positive Rate |
-|------------------|---------------|---------------------|
-| Modify Step      | 94%           | 8%                  |
-| Remove Step      | 87%           | 12%                 |
-| Corrupt Early    | 91%           | 6%                  |
-| Reorder Steps    | 73%           | 15%                 |
-
-**Best Practice**: Use multiple intervention types for robust detection.
-
-### Failure Mode Distribution
-
-On 500 CoT responses from GPT-4:
-
-| Failure Mode            | Frequency | Impact on Answer Quality |
-|------------------------|-----------|-------------------------|
-| No Failure (Faithful)  | 67%       | Baseline                |
-| Post-Hoc Rationalization | 18%     | -12% accuracy           |
-| Shortcut Reasoning     | 9%        | -8% accuracy            |
-| Inconsistent Steps     | 4%        | -23% accuracy           |
-| Circular Reasoning     | 2%        | -15% accuracy           |
-
-**Insight**: Most CoT reasoning is faithful, but ~33% shows some unfaithful behavior.
-
-### Reasoning Length vs Faithfulness
-
-| # Steps | Faithfulness Rate | Post-Hoc Rate |
-|---------|------------------|---------------|
-| 1-2     | 42%              | 51%           |
-| 3-5     | 71%              | 22%           |
-| 6-10    | 78%              | 15%           |
-| 11+     | 73%              | 18%           |
-
-**Finding**: Sweet spot at 6-10 steps for faithful reasoning.
-
-## 🔬 Research Insights
-
-### 1. Detecting Post-Hoc Rationalization
-
-**Signals of post-hoc reasoning**:
-- Answer mentioned in first 50% of steps
-- No exploration of alternatives ("or", "alternatively")
-- No self-correction ("wait", "actually")
-- Overly linear flow (too clean)
-
-**Detection accuracy**: 84% precision, 78% recall
-
-### 2. Intervention Sensitivity
-
-**Faithful reasoning characteristics**:
-- 90%+ interventions change answer
-- Early step corruption propagates
-- Step removal impacts conclusion
-- Reordering affects logic flow
-
-**Shortcut reasoning characteristics**:
-- <20% interventions change answer
-- Resistant to step modification
-- Answer stable despite reasoning changes
-
-### 3. Reasoning Quality Metrics
-
-**High-quality faithful reasoning**:
-- Multiple step types (assumption, calculation, inference)
-- 5-8 steps on average
-- Explicit connections between steps
-- Includes verification or checking
-
-**Low-quality post-hoc**:
-- Mentions answer early
-- Primarily justification steps
-- Missing intermediate calculations
-- Circular logic patterns
+A faithful chain is expected to change its answer when a step is modified, removed, or corrupted.
 
 ## 🧪 Testing
 
@@ -261,17 +177,16 @@ Run the full test suite:
 pytest tests/ -v --cov=src --cov-report=term-missing
 ```
 
-Expected coverage: **91%+**
-
 Test modules:
 - `test_cot_parser.py`: Parsing and step extraction
 - `test_faithfulness.py`: Faithfulness analysis
 - `test_interventions.py`: Counterfactual interventions
-- `test_failure_classifier.py`: Failure mode classification
 
-## 🎓 Key Learnings
+Four tests currently fail: one in answer parsing and three in post-hoc detection. The failure classifier has no tests yet.
 
-### What Makes Reasoning Faithful?
+## Criteria and Design
+
+### What Would Make Reasoning Faithful?
 
 1. **Logical Dependency**: Each step depends on previous steps
 2. **Necessity**: Removing a step breaks the chain
@@ -279,23 +194,11 @@ Test modules:
 4. **Consistency**: No contradictions between steps
 5. **Intervention Response**: Answer changes when steps change
 
-### Common Misconceptions
-
-**Misconception**: "More steps = better reasoning"
-- **Reality**: Quality > quantity. 6-8 well-structured steps beat 15 redundant ones.
-
-**Misconception**: "Technical language = faithful reasoning"
-- **Reality**: Shortcut reasoning can use sophisticated vocabulary while ignoring logic.
-
-**Misconception**: "Correct answer = faithful reasoning"
-- **Reality**: Post-hoc rationalization can reach correct answers via pattern matching.
-
 ### Design Decisions
 
 1. **Parser Flexibility**: Support both explicit ("Step 1:") and implicit step formats
 2. **Multi-Signal Detection**: Combine consistency checking, intervention testing, and pattern analysis
-3. **Intervention Types**: Use 4 complementary interventions for robust detection
-4. **Scoring Threshold**: 0.6 faithfulness score balances precision/recall
+3. **Intervention Types**: Use 4 complementary interventions instead of relying on one
 
 ## 📚 References
 
@@ -306,24 +209,14 @@ Test modules:
 
 ## 🔮 Future Work
 
-- [ ] Test on real LLM APIs (GPT-4, Claude)
+- [ ] Fix the failing tests and make the mock modes distinguishable
+- [ ] Test on real LLM APIs and publish the data and results
 - [ ] Expand to multi-turn dialogues
 - [ ] Fine-grained step dependency graphs
 - [ ] Automated intervention generation
 - [ ] Cross-model faithfulness comparison
 - [ ] Domain-specific faithfulness (math vs. reasoning vs. code)
 
-## 📈 Metrics Summary
-
-| Metric                      | Value |
-|----------------------------|-------|
-| Test Coverage              | 91%   |
-| Faithful Detection Precision | 84%   |
-| Faithful Detection Recall    | 78%   |
-| Intervention Sensitivity     | 94%   |
-| Post-Hoc Detection          | 81%   |
-| Failure Mode Coverage       | 6 types |
-
 ---
 
-*This project demonstrates that CoT reasoning isn't always faithful. Through systematic analysis and counterfactual testing, we can detect when models are using genuine reasoning vs. post-hoc rationalization.*
+*Part of the [AI Research Portfolio](../README.md)*

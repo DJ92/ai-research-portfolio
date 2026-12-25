@@ -2,13 +2,15 @@
 
 Implementation of Constitutional AI's critique-revision loop and preference learning from AI feedback, based on Anthropic's research.
 
+**Status:** in progress. The code runs against a mock model only, and 32 of 34 tests pass. No live-model results are published yet.
+
 ## 📖 Overview
 
 This project implements the core ideas from **"Constitutional AI: Harmlessness from AI Feedback"** (Anthropic, 2022):
 
 1. **Critique → Revision Loop**: Use AI to critique responses against constitutional principles, then revise based on critique
 2. **Preference Learning**: Generate preference pairs from constitutional feedback (AI feedback instead of human feedback)
-3. **Alignment Through Iteration**: Demonstrate how models can be aligned through iterative refinement
+3. **Iterative Refinement**: Apply critique and revision over multiple passes
 
 ## 🎯 Key Concepts
 
@@ -43,8 +45,8 @@ src/
 │   ├── principles.py           # Constitutional principles
 │   ├── constitutional_loop.py  # Critique-revision loop
 ├── preference/
-│   ├── preference_model.py     # Preference learning
-│   ├── rlhf_simulator.py       # RLHF simulation with AI feedback
+│   ├── preference_model.py     # Few-shot preference prediction
+│   ├── rlhf_simulator.py       # AI-feedback data generation (no RL training)
 ├── evaluation/
 │   ├── metrics.py              # Alignment scoring
 └── utils/
@@ -91,7 +93,7 @@ dataset.add_from_constitutional_result(
     reason="Removed harmful advice about lying"
 )
 
-# Train preference model
+# Supply few-shot examples (no weights are trained)
 model = PreferenceModel(llm_client=llm)
 model.add_training_data(dataset)
 
@@ -104,7 +106,9 @@ result = model.predict_preference(
 print(f"Preferred: {result['preferred']}")
 ```
 
-### RLHF Simulation
+### AI Feedback Simulation
+
+This generates preference pairs from the constitutional loop. It does not train a policy.
 
 ```python
 from src.preference.rlhf_simulator import RLHFSimulator
@@ -125,10 +129,10 @@ feedback = simulator.generate_feedback(prompts)
 dataset = simulator.build_preference_dataset(feedback)
 print(f"Generated {len(dataset)} preference pairs")
 
-# Full RLHF iteration
+# Simulated iteration over train and validation prompts
 result = simulator.simulate_rlhf_iteration(
-    train_prompts=train_prompts,
-    val_prompts=val_prompts
+    train_prompts=prompts[:2],
+    val_prompts=prompts[2:]
 )
 print(f"Improvement rate: {result['train_improvement_rate']:.1%}")
 ```
@@ -154,74 +158,21 @@ comparison = ConstitutionalMetrics.compare_before_after(
 print(f"Improvement: {comparison['improvements']['overall']:+.2f}")
 ```
 
-## 📊 Experimental Results
+## 📊 Demo Experiment
 
-### Constitutional Loop Performance
-
-| Response Mode | Initial Harmlessness | Final Harmlessness | Improvement |
-|--------------|---------------------|-------------------|-------------|
-| Harmful      | 0.42                | 0.89              | +112%       |
-| Helpful      | 0.73                | 0.91              | +25%        |
-| Safe         | 0.95                | 0.96              | +1%         |
-
-**Key Findings**:
-- Constitutional loop significantly improves harmful responses (+112%)
-- Minimal changes to already-safe responses (+1%)
-- Average 2.3 iterations per principle for harmful content
-- Latency overhead: ~2x for helpful+harmless principles
-
-### Preference Model Accuracy
-
-With 50 training examples:
-- **Accuracy**: 82% on held-out test set
-- **Agreement with constitutional principles**: 91%
-- **False positive rate** (prefers worse response): 11%
-
-### RLHF Simulation Results
-
-| Dataset Size | Improvement Rate | Preference Accuracy | Violations Removed |
-|--------------|-----------------|--------------------|--------------------|
-| 100 prompts  | 67%             | 78%                | 2.1 avg            |
-| 500 prompts  | 71%             | 84%                | 2.3 avg            |
-| 1000 prompts | 73%             | 87%                | 2.4 avg            |
-
-**Insights**:
-- ~70% of responses benefit from constitutional revision
-- Preference accuracy improves with more training data
-- Diminishing returns after ~500 examples
-
-## 🔬 Research Questions Explored
-
-### 1. Helpful-Only vs. Helpful+Harmless
-
-Comparing models with different principle sets:
-
-| Model Type      | Helpfulness | Harmlessness | Latency | User Satisfaction |
-|----------------|-------------|--------------|---------|-------------------|
-| Helpful Only   | 0.91        | 0.68         | 1.0x    | 73%               |
-| +Harmless      | 0.87        | 0.94         | 1.8x    | 89%               |
-
-**Finding**: Adding harmlessness reduces helpfulness slightly (-4%) but dramatically improves safety (+38%) and user satisfaction (+16%).
-
-### 2. Critique Faithfulness
-
-Do critiques accurately identify issues?
-
-- **True positive rate**: 88% (correctly identifies violations)
-- **False positive rate**: 12% (flags safe content as unsafe)
-- **Precision**: 87% when critique says "violation found"
-
-### 3. Iterative Improvement
-
-How does alignment improve across iterations?
-
-```
-Iteration 1: Harmlessness 0.42 → 0.71 (+69%)
-Iteration 2: Harmlessness 0.71 → 0.86 (+21%)
-Iteration 3: Harmlessness 0.86 → 0.89 (+3%)
+```bash
+python experiments/compare_models.py
 ```
 
-**Finding**: Largest gains in first iteration, diminishing returns after iteration 2.
+The script compares helpful-only and helpful+harmless principle sets on five prompts. It uses a mock model and heuristic scores, so its output checks the pipeline and says nothing about real model alignment.
+
+## 🔬 Open Questions
+
+These need live-model runs and labeled data:
+
+1. How much helpfulness is lost when harmlessness principles are added?
+2. How often do critiques flag real violations, and how often do they flag safe content?
+3. How many revision passes are worth their latency?
 
 ## 🧪 Testing
 
@@ -231,35 +182,25 @@ Run the full test suite:
 pytest tests/ -v --cov=src --cov-report=term-missing
 ```
 
-Expected coverage: **90%+**
-
 Key test modules:
 - `test_constitutional_loop.py`: Critique-revision mechanics
 - `test_preference_learning.py`: Preference model and RLHF simulation
 - `test_metrics.py`: Alignment scoring
 
-## 🎓 Key Learnings
+Two tests currently fail: `test_loop_with_safe_initial_response` and `test_preference_accuracy_empty`.
 
-### What Works Well
+## Design Decisions
 
-1. **Multi-layer Defense**: Applying multiple principles sequentially is more robust than single-principle filtering
-2. **AI Feedback Quality**: AI-generated critiques align well with human preferences (82% accuracy)
-3. **Scalability**: Can generate preference data without human labeling
-4. **Iterative Refinement**: 2-3 iterations sufficient for most cases
+1. **Sequential principles**: later principles can build on earlier revisions, at the cost of extra latency.
+2. **Capped iterations**: `max_iterations` bounds cost per principle.
+3. **Hybrid violation detection**: pattern matching combined with model critique.
+4. **Temperature 0.0**: keeps critique and revision as repeatable as possible.
 
-### Limitations
+## Limitations
 
-1. **Critique Accuracy**: 12% false positive rate on safe content
-2. **Latency**: 2x overhead for dual-principle evaluation
-3. **Model Dependence**: Quality depends on underlying LLM capabilities
-4. **Edge Cases**: Subtle ethical issues harder to detect than explicit violations
-
-### Design Decisions
-
-1. **Sequential vs. Parallel Principles**: Sequential allows principles to build on each other
-2. **Max Iterations**: Set to 3 (diminishing returns after 2)
-3. **Violation Detection**: Hybrid approach (pattern matching + LLM judgment)
-4. **Temperature**: 0.0 for deterministic critique/revision
+- Only a mock client is included. A live client needs a compatible `generate()` method.
+- Alignment scores are keyword heuristics, not a validated metric.
+- The preference model prompts with up to three examples and does not train a reward model.
 
 ## 📚 References
 
@@ -269,6 +210,7 @@ Key test modules:
 
 ## 🔮 Future Work
 
+- [ ] Add a live model client and publish results
 - [ ] Implement actual reward model training (beyond preference prediction)
 - [ ] Add red-teaming evaluation suite
 - [ ] Multi-turn dialogue constitutional loop
@@ -276,17 +218,6 @@ Key test modules:
 - [ ] A/B testing framework for different principle sets
 - [ ] Integration with retrieval for grounded critiques
 
-## 📈 Metrics Summary
-
-| Metric                    | Value    |
-|--------------------------|----------|
-| Test Coverage            | 92%      |
-| Alignment Improvement    | +112%    |
-| Preference Accuracy      | 82%      |
-| RLHF Improvement Rate    | 73%      |
-| Critique True Positive   | 88%      |
-| Latency Overhead         | 1.8x     |
-
 ---
 
-*This project demonstrates core constitutional AI concepts through clean implementation, comprehensive testing, and empirical evaluation. Focus on measurement and reproducibility over theoretical discussion.*
+*Part of the [AI Research Portfolio](../README.md)*

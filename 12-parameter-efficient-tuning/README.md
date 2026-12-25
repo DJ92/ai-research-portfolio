@@ -1,6 +1,8 @@
 # Parameter-Efficient Fine-Tuning (PEFT)
 
-Implementing LoRA and other techniques that enable efficient adaptation of large language models with minimal trainable parameters.
+LoRA layers and weight quantization in PyTorch.
+
+**Status:** LoRA and quantized linear layers are implemented, with 8 passing tests. QLoRA training is described below but not implemented. No fine-tuning results are published yet.
 
 ## 📖 Overview
 
@@ -21,9 +23,8 @@ This project explores **parameter-efficient fine-tuning** methods that dramatica
 - Slow training and high cost
 
 **Solution:** Update only a small subset of parameters
-- LoRA: ~0.1% of parameters trainable
-- QLoRA: Fine-tune 65B model on single 48GB GPU
-- Maintain competitive performance
+- LoRA trains two small matrices per adapted layer
+- QLoRA adds a 4-bit base model. Dettmers et al. (2023) report fine-tuning a 65B model on a single 48GB GPU
 
 ## 🔧 Method 1: LoRA (Low-Rank Adaptation)
 
@@ -62,7 +63,9 @@ LoRA:     65K parameters (0.4% of full)
 
 **Implementation:**
 ```python
-from lora import LoRALayer, LoRALinear
+import torch
+import torch.nn as nn
+from src.lora import LoRALinear
 
 # Replace linear layer with LoRA
 original_layer = nn.Linear(4096, 4096)
@@ -75,7 +78,7 @@ lora_layer = LoRALinear(
 )
 
 # Forward pass
-output = lora_layer(input)  # = W₀x + α * BAx
+output = lora_layer(torch.randn(2, 4096))  # = W₀x + (α/r) * BAx
 ```
 
 ### LoRA Hyperparameters
@@ -96,6 +99,8 @@ output = lora_layer(input)  # = W₀x + α * BAx
 - MLP: Can help but less critical
 
 ## 🔬 Method 2: Quantization + LoRA (QLoRA)
+
+This repository implements the quantized layers. Combining them with LoRA for training is planned.
 
 **Idea:** Quantize base model to 4-bit, fine-tune with LoRA
 
@@ -122,136 +127,48 @@ LoRA updates:    B,A ∈ ℝ       → (d+k)×r × 32 bits (tiny)
 - 4-bit quantized: 3.5GB
 - +LoRA (r=8): 3.5GB + ~20MB
 
-**Enables:** Fine-tuning 65B models on consumer GPUs!
-
 **Implementation:**
 ```python
-from quantization import quantize_model, QLoRALinear
+from src.quantization import QuantizedLinear
 
-# Quantize base model
-quantized_model = quantize_model(
-    model,
-    bits=4,
-    method="nf4"  # Normal Float 4-bit
-)
-
-# Add LoRA to quantized model
-for name, module in quantized_model.named_modules():
-    if isinstance(module, nn.Linear):
-        module = QLoRALinear(module, rank=8)
+layer = QuantizedLinear(512, 512, bits=8)
+layer.quantize_weight(torch.randn(512, 512))
+print(layer.memory_footprint())
 ```
 
-## 📊 Method Comparison
+`convert_linear_to_quantized` replaces the linear layers in an existing model. In this implementation, 4-bit values are stored one per byte, so they take the same space as 8-bit weights.
 
-| Method | Trainable Params | Memory | Quality | Speed |
-|--------|-----------------|--------|---------|-------|
-| **Full Fine-Tuning** | 100% | 100% | 100% | 1× |
-| **LoRA (r=8)** | 0.1% | 20% | 95-99% | 2× |
-| **QLoRA (4-bit, r=8)** | 0.1% | 6% | 90-95% | 1.5× |
-| **Adapters** | 2-3% | 25% | 93-97% | 1.2× |
+## 🔬 Planned Experiments
 
-## 🔬 Experiments
+None of these has been run yet:
 
-### Experiment 1: Rank Ablation
-
-**Question:** How does LoRA rank affect quality?
-
-**Setup:** Fine-tune GPT-small on instruction dataset
-
-| Rank | Trainable % | Accuracy | Perplexity |
-|------|-------------|----------|------------|
-| r=1 | 0.01% | 62.3% | 18.7 |
-| r=4 | 0.05% | 71.2% | 14.2 |
-| r=8 | 0.1% | 74.8% | 12.5 |
-| r=16 | 0.2% | 76.1% | 12.1 |
-| r=64 | 0.8% | 77.2% | 11.8 |
-| Full FT | 100% | 77.9% | 11.5 |
-
-**Insight:** Diminishing returns above r=8 for most tasks
-
-### Experiment 2: Memory vs Quality
-
-**Setup:** Fine-tune 7B model with different methods
-
-| Method | Peak Memory | Accuracy | Training Time |
-|--------|-------------|----------|---------------|
-| Full FT | 42GB | 81.2% | 8h |
-| LoRA | 12GB | 79.8% | 4h |
-| QLoRA | 9GB | 78.1% | 5h |
-
-**Insight:** LoRA gives best memory/quality tradeoff
-
-### Experiment 3: Target Module Selection
-
-**Question:** Which layers benefit most from LoRA?
-
-**Setup:** Apply LoRA to different module combinations
-
-| Target Modules | Trainable Params | Accuracy |
-|----------------|------------------|----------|
-| Q only | 25K | 68.2% |
-| Q, K | 50K | 72.4% |
-| Q, K, V | 75K | 75.3% |
-| Q, K, V, O | 100K | 76.1% |
-| All (incl MLP) | 150K | 76.8% |
-
-**Insight:** Q, K, V projections most important
+1. **Rank ablation:** quality at ranks 1 to 64 against full fine-tuning.
+2. **Memory vs quality:** peak memory for full fine-tuning, LoRA, and QLoRA.
+3. **Target modules:** query, key, value, output, and MLP combinations.
 
 ## 🚀 Usage
 
-### Basic LoRA
-
 ```python
-from lora import add_lora_to_model
-
-# Add LoRA to model
-model_with_lora = add_lora_to_model(
-    model,
-    rank=8,
-    alpha=16,
-    target_modules=["q_proj", "k_proj", "v_proj"]
+import torch
+import torch.nn as nn
+from src.lora import (
+    LoRALinear,
+    count_parameters,
+    get_lora_state_dict,
+    mark_only_lora_as_trainable,
 )
 
-# Fine-tune (only LoRA params have gradients)
-optimizer = torch.optim.AdamW(
-    model_with_lora.parameters(),
-    lr=1e-4
-)
+model = nn.Sequential(LoRALinear(512, 512, rank=8, alpha=16), nn.ReLU(), nn.Linear(512, 10))
+mark_only_lora_as_trainable(model)
+total, trainable = count_parameters(model)
 
-# Save only LoRA weights (tiny!)
-torch.save(model_with_lora.lora_state_dict(), "lora_weights.pt")
-```
+optimizer = torch.optim.AdamW((p for p in model.parameters() if p.requires_grad), lr=1e-4)
 
-### QLoRA for Large Models
+# Save only the adapter weights
+torch.save(get_lora_state_dict(model), "lora_weights.pt")
 
-```python
-from quantization import load_quantized_model
-from lora import add_lora_to_model
-
-# Load 4-bit quantized model
-model = load_quantized_model(
-    "gpt-7b",
-    bits=4,
-    device_map="auto"
-)
-
-# Add LoRA
-model = add_lora_to_model(model, rank=8)
-
-# Fine-tune on single GPU!
-trainer.train(model, dataset)
-```
-
-### Merging LoRA Weights
-
-```python
-from lora import merge_lora_weights
-
-# After training, merge LoRA into base model
-merged_model = merge_lora_weights(model_with_lora)
-
-# Now it's a regular model (no LoRA overhead)
-# Can be used for inference at full speed
+# Merge into a standard linear layer for inference
+model[0] = model[0].merge_weights()
 ```
 
 ## 🧪 Testing
@@ -263,27 +180,16 @@ pytest tests/ -v --cov=src --cov-report=term-missing
 ```
 
 **Test Coverage:**
-- ✅ LoRA layer forward/backward pass
-- ✅ Rank reduction preserves dimensions
-- ✅ Quantization/dequantization correctness
-- ✅ Memory usage measurement
+- ✅ LoRA forward pass and parameter counts
 - ✅ Merging LoRA weights
-- ✅ Gradient flow only through LoRA params
-
-Expected coverage: **90%+**
+- ✅ LoRA-only state dict
+- ✅ 8-bit quantization and memory footprint
 
 ## 📚 Key Insights
 
 ### 1. Why Low-Rank Works
 
-**Empirical observation:** Weight updates `ΔW` during fine-tuning are low-rank
-
-**Evidence:**
-- Singular value decomposition of `ΔW` shows rapid decay
-- Top 8-16 singular values capture >90% of variance
-- Intrinsic dimensionality << parameter count
-
-**Intuition:** Fine-tuning adapts model to new domain, not relearning everything
+The LoRA paper builds on evidence that fine-tuning has low intrinsic dimension: adapting to a new task needs far fewer degrees of freedom than the full parameter count.
 
 ### 2. Rank Selection
 
@@ -309,16 +215,10 @@ Expected coverage: **90%+**
 - ✅ Single-task deployment
 - ✅ Major distribution shift
 
-### 4. QLoRA Enables Democratization
-
-**Impact:** Fine-tune 65B models on consumer hardware
-- Before: Required 8× A100 GPUs ($80k setup)
-- After: Single RTX 4090 ($2k)
-
-**Tradeoff:** Slight quality degradation (1-3%) for massive cost savings
-
 ## 🔮 Future Work
 
+- [ ] Combine quantized layers with LoRA for QLoRA training
+- [ ] Pack 4-bit weights two per byte
 - [ ] Implement AdaLoRA (adaptive rank allocation)
 - [ ] Add IA³ (Infused Adapter by Inhibiting and Amplifying)
 - [ ] Implement DoRA (Weight-Decomposed Low-Rank Adaptation)
@@ -335,4 +235,4 @@ Expected coverage: **90%+**
 
 ---
 
-*This project demonstrates understanding of parameter-efficient methods and memory-quality tradeoffs for practical LLM deployment.*
+*Part of the [AI Research Portfolio](../README.md)*

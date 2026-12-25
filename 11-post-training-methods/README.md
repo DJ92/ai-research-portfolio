@@ -1,6 +1,8 @@
-# Post-Training Methods: SFT, RLHF, and DPO
+# Post-Training Methods: SFT, Reward Modeling, and DPO
 
-Implementing alignment techniques that transform pre-trained language models into helpful, harmless, and honest assistants.
+Trainers for supervised fine-tuning, preference-based reward modeling, and direct preference optimization.
+
+**Status:** SFT, the reward model, and the DPO loss are implemented, with 12 passing tests on toy models. The DPO training loop has a known bug (see [Known Issues](#known-issues)), and PPO is described below but not implemented. No training results are published yet.
 
 ## 📖 Overview
 
@@ -63,20 +65,7 @@ Aligned Model
 - Can't optimize for preferences beyond training data
 - May produce plausible but incorrect answers
 
-**Implementation:**
-```python
-from sft import SupervisedFineTuner
-
-# Prepare instruction-response pairs
-sft_trainer = SupervisedFineTuner(
-    model=pretrained_model,
-    dataset=instruction_dataset,
-    learning_rate=1e-5,
-    batch_size=16
-)
-
-sft_model = sft_trainer.train(epochs=3)
-```
+**Implementation:** `src/sft/trainer.py`
 
 ## 🎯 Method 2: RLHF (Reinforcement Learning from Human Feedback)
 
@@ -107,7 +96,7 @@ Where σ = sigmoid function
 - Can generalize beyond training preferences
 - Provides dense reward signal for RL
 
-### Stage 2: PPO Optimization
+### Stage 2: PPO Optimization (Not Implemented)
 
 **Goal:** Maximize reward while staying close to SFT model
 
@@ -134,27 +123,7 @@ Where:
 5. Update policy with clipped objective
 6. Repeat
 
-### Complete RLHF Pipeline
-
-```python
-from rlhf import RewardModel, PPOTrainer
-
-# Stage 1: Train reward model
-reward_model = RewardModel(base_model, d_model=768)
-reward_trainer = RewardTrainer(reward_model, preference_dataset)
-reward_model = reward_trainer.train()
-
-# Stage 2: PPO optimization
-ppo_trainer = PPOTrainer(
-    policy=sft_model,
-    reward_model=reward_model,
-    ref_model=sft_model.clone(),  # Frozen reference
-    kl_coef=0.1,  # KL penalty
-    learning_rate=1e-6
-)
-
-aligned_model = ppo_trainer.train(num_steps=10000)
-```
+**Implementation:** `src/rlhf/reward_model.py` covers stage 1 only.
 
 ## 🚀 Method 3: Direct Preference Optimization (DPO)
 
@@ -183,20 +152,7 @@ Where:
 - ✅ Fewer hyperparameters
 - ✅ Often works as well or better
 
-**Implementation:**
-```python
-from dpo import DirectPreferenceOptimization
-
-dpo_trainer = DirectPreferenceOptimization(
-    model=sft_model,
-    ref_model=sft_model.clone(),  # Frozen reference
-    preference_dataset=preference_dataset,
-    beta=0.1,  # Temperature
-    learning_rate=5e-7
-)
-
-aligned_model = dpo_trainer.train(epochs=1)
-```
+**Implementation:** `src/dpo/trainer.py`
 
 ## 📊 Method Comparison
 
@@ -205,98 +161,51 @@ aligned_model = dpo_trainer.train(epochs=1)
 | **Complexity** | Low | High | Medium |
 | **Training stability** | High | Low | High |
 | **Compute cost** | Low | High | Medium |
-| **Quality** | Good | Best | Very Good |
 | **Use case** | Basic alignment | High-quality assistants | Practical alignment |
 | **Requires** | Demonstrations | Preferences + RL | Preferences |
 
-## 🔬 Experiments
+## 🔬 Planned Experiments
 
-### Experiment 1: SFT Baseline
+None of these has been run yet:
 
-**Setup:** Fine-tune GPT-small on 10K instruction-response pairs
-
-**Metrics:**
-- Instruction following accuracy
-- Response format compliance
-- Perplexity on held-out instructions
-
-**Expected:** Model learns to follow format but may hallucinate
-
-### Experiment 2: RLHF vs DPO
-
-**Setup:** Train both methods on same preference data
-
-**Compare:**
-- Final reward model scores
-- Win rate vs SFT baseline (human eval)
-- Training stability (loss curves)
-- Compute time and memory usage
-
-**Expected:** DPO matches RLHF quality with 3x less compute
-
-### Experiment 3: KL Penalty Ablation
-
-**Question:** How does KL coefficient affect alignment?
-
-**Setup:** Train RLHF/DPO with β ∈ {0.01, 0.05, 0.1, 0.5}
-
-**Metrics:**
-- Reward model score
-- KL divergence from reference
-- Response diversity
-- Coherence (human eval)
-
-**Expected:**
-- Too low β → reward hacking, incoherent text
-- Too high β → no improvement over SFT
-- Optimal β ≈ 0.1
-
-### Experiment 4: Reward Model Quality
-
-**Question:** How does reward model accuracy affect RLHF?
-
-**Setup:** Train reward models with varying amounts of preference data
-
-**Expected:** Better reward model → better RLHF, but DPO more robust
+1. **SFT baseline:** instruction following, format compliance, and held-out perplexity.
+2. **RLHF vs DPO:** win rate, training stability, and compute on the same preference data.
+3. **Beta ablation:** how the penalty strength trades reward against drift from the reference model.
+4. **Reward model quality:** how preference-data volume affects ranking accuracy.
 
 ## 🚀 Usage
 
-### Quick Start: SFT
+Bring your own model and tokenizer. The tokenizer must follow the Hugging Face call convention, and the model must map `input_ids` to logits.
 
 ```python
-from sft import SupervisedFineTuner
-from data import InstructionDataset
+from src.sft import SupervisedFineTuner, InstructionDataset
 
-# Load instruction dataset
-dataset = InstructionDataset("data/instructions.json")
-
-# Fine-tune
-trainer = SupervisedFineTuner(model, dataset)
-sft_model = trainer.train(epochs=3)
+sft_data = InstructionDataset(
+    instructions=["Name a primary color."],
+    responses=["Red is a primary color."],
+    tokenizer=tokenizer,
+    max_length=64,
+)
+SupervisedFineTuner(model, tokenizer).train(sft_data, epochs=1, batch_size=1)
 ```
 
-### Complete RLHF Pipeline
+The DPO loss works on token tensors directly:
 
 ```python
-# 1. SFT
-sft_model = train_sft(model, instruction_dataset)
+import copy
+import torch
+from src.dpo import DirectPreferenceOptimization
 
-# 2. Train reward model
-reward_model = train_reward_model(preference_dataset)
-
-# 3. PPO
-aligned_model = train_ppo(sft_model, reward_model, prompts)
+dpo = DirectPreferenceOptimization(model, ref_model=copy.deepcopy(model), beta=0.1)
+chosen = torch.randint(1, 1000, (2, 32))
+rejected = torch.randint(1, 1000, (2, 32))
+mask = torch.ones(2, 32)
+loss, metrics = dpo.compute_loss(chosen, mask, chosen, rejected, mask, rejected)
 ```
 
-### DPO (Simpler Alternative)
+## Known Issues
 
-```python
-# 1. SFT
-sft_model = train_sft(model, instruction_dataset)
-
-# 2. DPO (no reward model needed!)
-aligned_model = train_dpo(sft_model, preference_dataset)
-```
+- `DirectPreferenceOptimization.train` fails with `DPOPreferenceDataset`. The dataset marks prompt tokens with `-100`, and `get_logprobs` uses those labels as indices before masking them.
 
 ## 🧪 Testing
 
@@ -309,12 +218,8 @@ pytest tests/ -v --cov=src --cov-report=term-missing
 **Test Coverage:**
 - ✅ SFT loss computation
 - ✅ Reward model pairwise ranking
-- ✅ PPO advantage calculation
 - ✅ DPO loss computation
-- ✅ KL divergence computation
-- ✅ Gradient flow through all methods
-
-Expected coverage: **90%+**
+- ✅ Gradient flow
 
 ## 📚 Key Insights
 
@@ -355,7 +260,7 @@ Objective = Reward - β * KL(policy || reference)
 - Can rearrange to get reward: `r(x,y) = β * log(π*/π_ref) + const`
 - Substitute into preference loss → direct policy optimization!
 
-**Result:** Same objective as RLHF but no reward model needed
+**Result:** Policy optimization directly from preferences, with no separate reward model
 
 ### 4. Constitutional AI Connection
 
@@ -366,6 +271,8 @@ This project connects to **Project 06: Constitutional AI**:
 
 ## 🔮 Future Work
 
+- [ ] Fix DPO training on datasets with masked prompt tokens
+- [ ] Implement PPO to complete the RLHF path
 - [ ] Implement reward model ensembles (reduce reward hacking)
 - [ ] Add RLAIF (AI feedback instead of human)
 - [ ] Implement rejection sampling (simpler than PPO)
@@ -382,4 +289,4 @@ This project connects to **Project 06: Constitutional AI**:
 
 ---
 
-*This project demonstrates deep understanding of alignment techniques and their tradeoffs for building safe, helpful AI systems.*
+*Part of the [AI Research Portfolio](../README.md)*

@@ -1,6 +1,8 @@
 # Transformer Architecture from Scratch
 
-Building GPT-style transformers from first principles to demonstrate foundational understanding of attention mechanisms, positional encodings, and model architecture.
+A GPT-style transformer built from first principles: attention, positional encodings, and model architecture.
+
+**Status:** implemented, with 38 passing tests. No trained-model results are published yet. Local and sparse attention are placeholders.
 
 ## 📖 Overview
 
@@ -30,7 +32,7 @@ Attention(Q, K, V) = softmax(QK^T / sqrt(d_k)) V
 **Implementation:** `src/attention/self_attention.py`
 
 ```python
-from attention import ScaledDotProductAttention
+from src.attention import ScaledDotProductAttention
 
 attn = ScaledDotProductAttention(dropout=0.1)
 output, weights = attn(query, key, value, mask=causal_mask)
@@ -38,12 +40,7 @@ output, weights = attn(query, key, value, mask=causal_mask)
 
 ### 2. Multi-Head Attention
 
-**Why multiple heads?**
-- Different heads specialize in different patterns:
-  - Head 1: Local dependencies (next token)
-  - Head 2: Long-range dependencies (sentence structure)
-  - Head 3: Syntactic patterns (subject-verb agreement)
-  - Head 4: Semantic relationships
+**Why multiple heads?** Each head has its own projections, so heads can attend to different patterns, such as nearby tokens, long-range structure, or syntax.
 
 **Formula:**
 ```
@@ -54,7 +51,7 @@ where head_i = Attention(Q W^Q_i, K W^K_i, V W^V_i)
 **Implementation:** `src/attention/self_attention.py`
 
 ```python
-from attention import MultiHeadAttention
+from src.attention import MultiHeadAttention
 
 mha = MultiHeadAttention(d_model=512, num_heads=8)
 output, avg_weights = mha(query, key, value, mask)
@@ -198,7 +195,7 @@ Decoder: Output → [Masked Self-Attention → Cross-Attention → FFN] × N
 ### Basic GPT Model
 
 ```python
-from models import GPTModel
+from src.models import GPTModel
 
 model = GPTModel(
     vocab_size=50257,
@@ -222,69 +219,26 @@ generated = model.generate(
 )
 ```
 
-### Attention Visualization
+### Inspecting Attention
+
+`MultiHeadAttention.get_attention_maps` returns per-head weights that you can plot or analyze:
 
 ```python
-from visualization import AttentionVisualizer
+import torch
+from src.attention import MultiHeadAttention
 
-visualizer = AttentionVisualizer(model)
-
-# Visualize attention patterns
-visualizer.plot_attention_heads(
-    text="The cat sat on the mat",
-    layer=6,
-    save_path="attention_layer6.png"
-)
-
-# Analyze head specialization
-visualizer.analyze_head_patterns(
-    dataset,
-    save_path="head_analysis.png"
-)
+mha = MultiHeadAttention(d_model=64, num_heads=4)
+x = torch.randn(1, 10, 64)
+head_weights = mha.get_attention_maps(x, x, x)  # one map per head
 ```
 
-## 📈 Experiments & Results
+## 🔬 Planned Experiments
 
-### Experiment 1: Attention Pattern Analysis
+None of these has been run yet:
 
-**Question:** What do different attention heads learn?
-
-**Method:** Analyze attention weights across 10K examples
-
-**Results:**
-| Head | Pattern | Example |
-|------|---------|---------|
-| 0 | Previous token | "cat" → "sat" (0.82) |
-| 1 | Delimiter attention | All tokens → "." (0.65) |
-| 2 | Subject-verb | "cat" → "sat" (0.71) |
-| 3 | Noun-adjective | "big" → "cat" (0.78) |
-| 4 | Long-range | First token → last (0.45) |
-
-**Insight:** Heads specialize without explicit supervision
-
-### Experiment 2: Positional Encoding Comparison
-
-**Setup:** Train small models (6 layers, 512d) on language modeling
-
-| Encoding | Perplexity | Extrapolation (2x length) |
-|----------|------------|---------------------------|
-| Sinusoidal | 45.2 | 52.3 (+15.7%) |
-| Learned | 43.8 | 78.1 (+78.3%) |
-| RoPE | 44.1 | 48.7 (+10.4%) |
-
-**Insight:** RoPE best for length extrapolation
-
-### Experiment 3: Scaling Analysis
-
-**Question:** How does performance scale with model size?
-
-| Params | d_model | Layers | Perplexity | Training Time |
-|--------|---------|--------|------------|---------------|
-| 50M | 512 | 6 | 52.1 | 4h |
-| 100M | 768 | 12 | 38.2 | 12h |
-| 200M | 1024 | 16 | 29.7 | 36h |
-
-**Scaling Law:** loss ∝ params^(-0.35)
+1. **Attention patterns:** do heads in a small trained model specialize?
+2. **Positional encodings:** how do sinusoidal, learned, and rotary encodings compare at twice the training length?
+3. **Scaling:** how does validation loss change with model size at a fixed data budget?
 
 ## 🧪 Testing
 
@@ -301,8 +255,6 @@ pytest tests/ -v --cov=src --cov-report=term-missing
 - ✅ Causal masking for GPT
 - ✅ Gradient flow through transformer blocks
 - ✅ Model can overfit small dataset (sanity check)
-
-Expected coverage: **92%+**
 
 ## 📚 Key Insights
 
@@ -329,16 +281,7 @@ With scaling (QK^T / sqrt(d_k)):
 - Softmax distributes weight more evenly
 - Better gradient flow
 
-### 3. Multi-Head Attention Specialization
-
-**Hypothesis:** Different heads learn complementary patterns
-
-**Evidence:**
-- Heads cluster into groups (local, global, syntactic)
-- Ablating one head hurts specific capabilities
-- Heads are not redundant
-
-### 4. Position Encoding Trade-offs
+### 3. Position Encoding Trade-offs
 
 | Method | Pros | Cons |
 |--------|------|------|
@@ -350,7 +293,7 @@ With scaling (QK^T / sqrt(d_k)):
 
 ## 🔮 Future Work
 
-- [ ] Implement efficient attention variants (Flash Attention)
+- [ ] Implement local attention and Flash Attention
 - [ ] Add sparse attention patterns (Longformer, BigBird)
 - [ ] Vision Transformer (ViT) implementation
 - [ ] Cross-attention visualization
@@ -367,4 +310,4 @@ With scaling (QK^T / sqrt(d_k)):
 
 ---
 
-*This project demonstrates deep understanding of transformer internals through clean implementation and empirical analysis.*
+*Part of the [AI Research Portfolio](../README.md)*
