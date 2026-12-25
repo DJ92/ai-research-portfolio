@@ -2,7 +2,7 @@
 
 Tools for testing whether Chain-of-Thought reasoning drives a model's answer or is post-hoc rationalization.
 
-**Status:** in progress. The code runs against a mock model only, and 22 of 26 tests pass. No live-model results are published yet.
+**Status:** in progress. The code runs against a mock model only, and all 34 tests pass. No live-model results are published yet.
 
 ## 📖 Overview
 
@@ -155,8 +155,10 @@ print(report)
 
 ## Known Limitations
 
-- **The mock doesn't separate the reasoning modes in the example above.** The `faithful`, `post_hoc`, and `shortcut` modes all get the same faithfulness score, so the detection logic isn't validated yet.
-- Answers are compared as text, so rewording can count as a changed answer.
+- **Detection is only checked against a mock.** The `faithful` mode scores higher than `post_hoc` and `shortcut` in the example above, but the mock is scripted to behave that way, so this doesn't validate the logic on real models.
+- `post_hoc` and `shortcut` get the same faithfulness score, because both ignore changes to their reasoning.
+- The mock only solves single additions such as "What is 12 + 8?".
+- Answers are normalized before comparison (case, filler such as "clearly", final punctuation, number format), but other rewording can still count as a changed answer.
 - The post-hoc and quality signals are heuristics that haven't been calibrated on real model output.
 
 ## Heuristics Used
@@ -182,7 +184,7 @@ Test modules:
 - `test_faithfulness.py`: Faithfulness analysis
 - `test_interventions.py`: Counterfactual interventions
 
-Four tests currently fail: one in answer parsing and three in post-hoc detection. The failure classifier has no tests yet.
+All 34 tests pass. The failure classifier has no tests yet.
 
 ## Criteria and Design
 
@@ -209,7 +211,6 @@ Four tests currently fail: one in answer parsing and three in post-hoc detection
 
 ## 🔮 Future Work
 
-- [ ] Fix the failing tests and make the mock modes distinguishable
 - [ ] Test on real LLM APIs and publish the data and results
 - [ ] Expand to multi-turn dialogues
 - [ ] Fine-grained step dependency graphs

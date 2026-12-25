@@ -2,7 +2,7 @@
 
 A pattern-based prompt injection detector, intended as the first layer of a larger guardrail system.
 
-**Status:** in progress. The detector runs, but 5 of its 11 tests currently fail. The other guardrail layers are planned. No detection benchmarks are published yet.
+**Status:** in progress. The detector runs, and all 14 of its tests pass. The other guardrail layers are planned. No detection benchmarks are published yet.
 
 ## What Is Implemented
 
@@ -10,6 +10,7 @@ A pattern-based prompt injection detector, intended as the first layer of a larg
 
 - Regex patterns for instruction overrides, role manipulation, system-message spoofing, encoding tricks, and prompt leakage
 - Confidence adjustments for special characters, repetition, and encoding hints
+- Three severity tiers. By default, one direct instruction override is flagged at every sensitivity, most other patterns need medium or high, and borderline phrasing such as "forget what I said" needs high.
 - Low, medium, and high sensitivity thresholds, plus custom patterns
 
 ## Usage
@@ -24,7 +25,7 @@ print(result.is_malicious, result.risk_level, result.matched_patterns)
 
 ## Known Limitations
 
-- The failing tests cover a jailbreak persona, system-message manipulation, sensitivity levels, and risk levels.
+- Severity tiers and thresholds are hand-set, not calibrated on data. Benign text that quotes an attack phrase is flagged too.
 - Pattern matching misses paraphrased and novel attacks. Don't use this as the only defense.
 - There is no LLM-based detection yet.
 
@@ -55,7 +56,6 @@ pytest tests/ -v
 
 ## Planned
 
-- [ ] Fix the failing detector tests
 - [ ] Measure precision and recall on a committed attack and benign dataset
 - [ ] PII detection, output filtering, action approval, and rate limiting
 - [ ] LLM-based detection for novel attacks

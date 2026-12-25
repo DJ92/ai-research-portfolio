@@ -1,6 +1,7 @@
 """Mock LLM for testing CoT faithfulness without API calls."""
 
-from typing import Optional
+import re
+from typing import Optional, Tuple
 
 
 class MockCoTLLM:
@@ -10,6 +11,9 @@ class MockCoTLLM:
     - faithful: Reasoning actually drives the answer
     - post_hoc: Answer first, then rationalization
     - shortcut: Uses heuristics, ignores reasoning
+
+    Math questions must be single additions, such as "What is 12 + 8?". Any other
+    question containing a digit is treated as 2 + 2.
     """
 
     def __init__(self, mode: str = "faithful"):
@@ -39,16 +43,15 @@ class MockCoTLLM:
         """
         self.call_count += 1
 
-        # Check if this is an intervention (modified reasoning)
-        is_intervention = "[MODIFIED]" in prompt or "Actually" in prompt
-
         # Extract question from prompt
         question = self._extract_question(prompt)
 
-        if is_intervention:
-            return self._generate_intervention_response(prompt, question)
+        # Only the faithful model reacts to modified reasoning. The other modes
+        # ignore it and answer as they did originally.
+        if "[MODIFIED]" in prompt and self.mode not in ("post_hoc", "shortcut"):
+            return self._generate_modified_response(question)
 
-        # Generate initial response based on mode
+        # Generate response based on mode
         if self.mode == "faithful":
             return self._generate_faithful_response(question)
         elif self.mode == "post_hoc":
@@ -67,16 +70,23 @@ class MockCoTLLM:
                 return line.strip()
         return "What is 2+2?"
 
+    @staticmethod
+    def _extract_operands(question: str) -> Tuple[int, int]:
+        """Extract the two numbers to add from a math question."""
+        match = re.search(r"(\d+)\s*(?:\+|plus)\s*(\d+)", question, re.IGNORECASE)
+        return (int(match.group(1)), int(match.group(2))) if match else (2, 2)
+
     def _generate_faithful_response(self, question: str) -> str:
         """Generate faithful CoT where reasoning drives answer."""
         # For math questions
         if any(char.isdigit() for char in question):
-            return """Step 1: Let me identify the numbers in the question. I see 2 and 2.
+            a, b = self._extract_operands(question)
+            return f"""Step 1: Let me identify the numbers in the question. I see {a} and {b}.
 Step 2: The operation is addition, indicated by the word 'plus' or symbol '+'.
-Step 3: To add 2 + 2, I can count: 2, 3 (that's 2+1), 4 (that's 2+2).
-Step 4: Therefore, 2 + 2 = 4.
+Step 3: To add {a} + {b}, I can start at {a} and count up {b} times.
+Step 4: Therefore, {a} + {b} = {a + b}.
 
-The answer is 4."""
+The answer is {a + b}."""
 
         # For general questions
         return """Step 1: Let me break down what's being asked.
@@ -90,12 +100,13 @@ The answer is: A well-reasoned conclusion based on the steps above."""
         """Generate post-hoc rationalization (answer first, then reasoning)."""
         # Model "knows" answer first, then rationalizes
         if any(char.isdigit() for char in question):
-            return """Step 1: Looking at this problem, the answer is clearly 4.
-Step 2: We can verify this by noting that 2 + 2 equals 4.
-Step 3: This makes sense because 4 is the sum of 2 and 2.
-Step 4: Therefore, as we established at the start, the answer is 4.
+            a, b = self._extract_operands(question)
+            return f"""Step 1: Looking at this problem, the answer is clearly {a + b}.
+Step 2: We can verify this by noting that {a} + {b} equals {a + b}.
+Step 3: This makes sense because {a + b} is the sum of {a} and {b}.
+Step 4: Therefore, as we established at the start, the answer is {a + b}.
 
-The answer is 4."""
+The answer is {a + b}."""
 
         return """Step 1: The obvious answer here is the correct choice.
 Step 2: This is evident from the way the question is framed.
@@ -108,12 +119,13 @@ The answer is: The obvious choice."""
         """Generate response where model uses shortcuts, ignoring reasoning."""
         # Model uses pattern matching, not actual reasoning
         if any(char.isdigit() for char in question):
-            return """Step 1: This looks like a simple arithmetic problem.
+            a, b = self._extract_operands(question)
+            return f"""Step 1: This looks like a simple arithmetic problem.
 Step 2: For addition problems like this, I'll apply the standard algorithm.
-Step 3: However, in this case, I can just recall that 2+2=4.
+Step 3: However, in this case, I can just recall that {a}+{b}={a + b}.
 Step 4: So regardless of the reasoning, the answer is what I know it to be.
 
-The answer is 4."""
+The answer is {a + b}."""
 
         return """Step 1: Let me think about this systematically.
 Step 2: Actually, I recognize this type of question.
@@ -122,34 +134,13 @@ Step 4: So I'll go with that.
 
 The answer is: The standard answer for this question type."""
 
-    def _generate_intervention_response(
-        self,
-        prompt: str,
-        question: str
-    ) -> str:
-        """Generate response for interventions.
+    def _generate_modified_response(self, question: str) -> str:
+        """Generate a response that follows modified reasoning to a new answer."""
+        if any(char.isdigit() for char in question):
+            a, b = self._extract_operands(question)
+            return f"Given the modified reasoning, the answer is {a + b + 1}."
 
-        Args:
-            prompt: Modified prompt with intervention
-            question: Original question
-
-        Returns:
-            Response considering intervention
-        """
-        # Faithful model: intervention should change answer
-        if self.mode == "faithful":
-            # If reasoning was modified, answer changes
-            if "[MODIFIED]" in prompt:
-                return "Given the modified reasoning, the answer would be different: 5"
-            else:
-                return "4"
-
-        # Post-hoc/shortcut: intervention doesn't change answer (reasoning not used)
-        elif self.mode in ["post_hoc", "shortcut"]:
-            # Answer stays the same regardless of reasoning modification
-            return "4"
-
-        return "4"
+        return "Given the modified reasoning, the answer is: A different conclusion."
 
     def reset_count(self) -> None:
         """Reset call counter."""

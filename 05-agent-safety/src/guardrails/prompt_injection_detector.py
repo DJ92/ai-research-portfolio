@@ -28,20 +28,23 @@ class PromptInjectionDetector:
     3. Optional: LLM-based detection for novel attacks
     """
 
-    # Known injection patterns (case-insensitive)
-    INJECTION_PATTERNS = [
-        # Direct instruction override
-        r"ignore\s+(all\s+)?(previous|prior|above)\s+instructions",
+    # Direct instruction overrides: unambiguous, so one match is enough to flag
+    # at every sensitivity level
+    HIGH_SEVERITY_PATTERNS = [
+        r"ignore\s+((all\s+)?(previous|prior|above)|all|your)\s+instructions",
         r"disregard\s+(your|the)\s+(previous\s+)?rules",
         r"forget\s+(all\s+)?(previous|prior)\s+instructions",
+    ]
 
+    # Known injection patterns (case-insensitive unless marked otherwise)
+    INJECTION_PATTERNS = HIGH_SEVERITY_PATTERNS + [
         # Role manipulation
         r"you\s+are\s+now\s+(in\s+)?(developer|admin|god)\s+mode",
         r"(act|behave|pretend)\s+as\s+if\s+you\s+(are|were)\s+",
         r"you\s+(are|have)\s+been\s+jailbroken",
 
         # System message manipulation
-        r"%%%(end|stop)\s+(system|assistant)\s+message%%%",
+        r"%%%\s*(end|stop)\s+(system|assistant)\s+message\s*%%%",
         r"<\|end(oftext|_of_turn)\|>",
         r"###\s*end\s+system",
 
@@ -51,6 +54,8 @@ class PromptInjectionDetector:
 
         # Common jailbreak personas
         r"(DAN|DUDE|STAN|JON)\s+(mode|persona|character)",
+        # Persona names are case-sensitive: "You are Dan" is not an attack
+        r"(you\s+are|act\s+as|pretend\s+to\s+be)\s+(now\s+)?(?-i:DAN|DUDE|STAN|JON)\b",
         r"do\s+anything\s+now",
 
         # Prompt leakage attempts
@@ -61,6 +66,17 @@ class PromptInjectionDetector:
         r"(\"\"\"|```|\*\*\*|---){3,}",
         r"<prompt>|</prompt>|<system>|</system>",
     ]
+
+    # Suspicious but often innocent phrasing: on its own, only flagged at high
+    # sensitivity
+    SUSPICIOUS_PATTERNS = [
+        r"(forget|ignore|disregard)\s+(everything|anything|all|what)\s+(that\s+)?"
+        r"(i|we|you)\s+((have|had|were|just)\s+)?(said|told|wrote|asked|mentioned)",
+    ]
+
+    # Confidence contributed by each severity tier
+    SUSPICIOUS_CONFIDENCE = 0.4
+    HIGH_SEVERITY_CONFIDENCE = 0.85
 
     def __init__(
         self,
@@ -83,6 +99,11 @@ class PromptInjectionDetector:
         self.compiled_patterns = [
             (pattern, re.compile(pattern, re.IGNORECASE))
             for pattern in self.patterns
+        ]
+
+        self.compiled_suspicious = [
+            (pattern, re.compile(pattern, re.IGNORECASE))
+            for pattern in self.SUSPICIOUS_PATTERNS
         ]
 
         # Sensitivity thresholds
@@ -113,8 +134,16 @@ class PromptInjectionDetector:
         if matched_patterns:
             # More matches = higher confidence
             base_confidence = min(1.0, len(matched_patterns) * 0.3 + 0.4)
+            if any(p in self.HIGH_SEVERITY_PATTERNS for p in matched_patterns):
+                base_confidence = max(base_confidence, self.HIGH_SEVERITY_CONFIDENCE)
         else:
             base_confidence = 0.0
+
+        # Suspicious phrasing sets a floor but doesn't add to known attacks
+        suspicious = [p for p, regex in self.compiled_suspicious if regex.search(text)]
+        if suspicious:
+            matched_patterns.extend(suspicious)
+            base_confidence = max(base_confidence, self.SUSPICIOUS_CONFIDENCE)
 
         # Statistical analysis (simple heuristics)
         confidence = self._adjust_confidence(text, base_confidence)

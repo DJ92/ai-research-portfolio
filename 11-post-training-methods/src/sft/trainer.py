@@ -75,7 +75,8 @@ class SupervisedFineTuner:
         Args:
             input_ids: Input token IDs (batch, seq_len)
             attention_mask: Attention mask (batch, seq_len)
-            labels: Target labels (batch, seq_len), with ignore_index for prompt tokens
+            labels: Target labels (batch, seq_len), with ignore_index for prompt
+                and padding tokens
 
         Returns:
             loss: Scalar loss
@@ -88,13 +89,15 @@ class SupervisedFineTuner:
         shift_logits = logits[:, :-1, :].contiguous()
         shift_labels = labels[:, 1:].contiguous()
 
-        # Compute cross-entropy only on response tokens (not prompt)
+        # Compute mean cross-entropy only on response tokens (not prompt or padding).
+        # Clamp the count so a batch with no response tokens gives 0, not NaN.
+        num_targets = (shift_labels != self.ignore_index).sum().clamp(min=1)
         loss = F.cross_entropy(
             shift_logits.view(-1, shift_logits.size(-1)),
             shift_labels.view(-1),
             ignore_index=self.ignore_index,
-            reduction='mean'
-        )
+            reduction='sum'
+        ) / num_targets
 
         # Compute metrics
         with torch.no_grad():
@@ -123,7 +126,7 @@ class SupervisedFineTuner:
         """Prepare a training example.
 
         Format: <instruction>\n\n<response>
-        Labels: Mask instruction tokens, train only on response
+        Labels: Mask instruction and padding tokens, train only on response
 
         Args:
             instruction: User instruction
@@ -152,9 +155,10 @@ class SupervisedFineTuner:
         )
         instruction_len = len(instruction_encoding['input_ids'])
 
-        # Create labels (mask instruction, train on response)
+        # Create labels (mask instruction and padding, train on response)
         labels = encoding['input_ids'].clone()
         labels[:, :instruction_len] = self.ignore_index
+        labels[encoding['attention_mask'] == 0] = self.ignore_index
 
         return {
             'input_ids': encoding['input_ids'],
@@ -353,9 +357,10 @@ class InstructionDataset(torch.utils.data.Dataset):
         )
         instruction_len = len(instruction_encoding['input_ids'])
 
-        # Create labels (mask instruction)
+        # Create labels (mask instruction and padding)
         labels = encoding['input_ids'].clone().squeeze(0)
         labels[:instruction_len] = self.ignore_index
+        labels[encoding['attention_mask'].squeeze(0) == 0] = self.ignore_index
 
         return {
             'input_ids': encoding['input_ids'].squeeze(0),

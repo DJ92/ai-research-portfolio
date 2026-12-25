@@ -82,7 +82,7 @@ class DirectPreferenceOptimization:
             model: Language model
             input_ids: Input IDs (batch, seq_len)
             attention_mask: Attention mask
-            labels: Target labels (batch, seq_len)
+            labels: Target labels (batch, seq_len), with -100 for ignored tokens
 
         Returns:
             Log probabilities (batch,) - sum of log probs for each sequence
@@ -97,15 +97,17 @@ class DirectPreferenceOptimization:
         # Compute log probabilities
         log_probs = F.log_softmax(shift_logits, dim=-1)
 
-        # Gather log probs for actual tokens
-        batch_size, seq_len, vocab_size = shift_logits.shape
+        # Score only response tokens: skip ignored labels and padding
+        valid_mask = (shift_labels != -100) & attention_mask[:, 1:].bool()
+
+        # -100 is not a valid index, so gather a placeholder there and mask it below
+        safe_labels = shift_labels.masked_fill(~valid_mask, 0)
         gathered_log_probs = log_probs.gather(
             dim=2,
-            index=shift_labels.unsqueeze(2)
+            index=safe_labels.unsqueeze(2)
         ).squeeze(2)  # (batch, seq_len-1)
 
-        # Sum log probs (only over valid tokens, not padding)
-        valid_mask = (shift_labels != -100)  # Assuming -100 is ignore_index
+        # Sum log probs over valid tokens
         sequence_log_probs = (gathered_log_probs * valid_mask).sum(dim=1)
 
         return sequence_log_probs
@@ -299,7 +301,7 @@ class DPOPreferenceDataset(torch.utils.data.Dataset):
             rejected_responses: List of rejected responses
             tokenizer: Tokenizer
             max_length: Maximum sequence length
-            ignore_index: Index for prompt tokens (not trained on)
+            ignore_index: Index for prompt and padding tokens (not trained on)
         """
         assert len(prompts) == len(chosen_responses) == len(rejected_responses)
         self.prompts = prompts
@@ -346,9 +348,10 @@ class DPOPreferenceDataset(torch.utils.data.Dataset):
         )
         prompt_len = len(prompt_encoding['input_ids'])
 
-        # Create labels (mask prompt, train on response)
+        # Create labels (mask prompt and padding, train on response)
         labels = encoding['input_ids'].clone().squeeze(0)
         labels[:prompt_len] = self.ignore_index
+        labels[encoding['attention_mask'].squeeze(0) == 0] = self.ignore_index
 
         return (
             encoding['input_ids'].squeeze(0),

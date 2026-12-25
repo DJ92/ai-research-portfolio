@@ -18,7 +18,7 @@ These are learning and reference implementations, not production systems. They a
 | --- | --- | --- |
 | [09 Transformer Architecture](09-transformer-architecture/) | GPT-style model, multi-head attention, sinusoidal, learned, and rotary positions, sampling | 38 pass |
 | [10 Pre-Training](10-llm-pre-training/) | Causal and masked language modeling objectives, trainer with warmup and cosine decay | 11 pass |
-| [11 Post-Training](11-post-training-methods/) | SFT, Bradley-Terry reward model, DPO loss. The DPO training loop has a known bug, and PPO is planned. | 12 pass |
+| [11 Post-Training](11-post-training-methods/) | SFT, Bradley-Terry reward model, DPO training. PPO is planned. | 18 pass |
 | [12 Parameter-Efficient Tuning](12-parameter-efficient-tuning/) | LoRA layers with weight merging, 8-bit and 4-bit weight quantization | 8 pass |
 
 ### Applied LLM Work
@@ -34,9 +34,9 @@ These are learning and reference implementations, not production systems. They a
 
 | Project | What is implemented | Tests |
 | --- | --- | --- |
-| [05 Agent Safety](05-agent-safety/) | Pattern-based prompt injection detector | 6 of 11 pass |
-| [06 Constitutional AI](06-constitutional-ai/) | Critique-revision loop and preference data, run against a mock model | 32 of 34 pass |
-| [07 Chain-of-Thought Faithfulness](07-cot-faithfulness/) | Reasoning parser, interventions, and failure classifier, run against a mock model | 22 of 26 pass |
+| [05 Agent Safety](05-agent-safety/) | Pattern-based prompt injection detector | 14 pass |
+| [06 Constitutional AI](06-constitutional-ai/) | Critique-revision loop and preference data, run against a mock model | 34 pass |
+| [07 Chain-of-Thought Faithfulness](07-cot-faithfulness/) | Reasoning parser, interventions, and failure classifier, run against a mock model | 34 pass |
 | [08 Interpretability](08-interpretability/) | Design only | None |
 
 Test results are from December 2026.
@@ -53,9 +53,8 @@ Each project has its own README and requirements. Projects 01, 02, and 04 need a
 
 ## Next Steps
 
-1. Fix the DPO training loop in project 11 and the failing tests in projects 05, 06, and 07.
-2. Publish one reproducible benchmark with its data, config, and results.
-3. Run projects 06 and 07 against live models.
+1. Publish one reproducible benchmark with its data, config, and results.
+2. Run projects 06 and 07 against live models.
 
 ## Related Work
 

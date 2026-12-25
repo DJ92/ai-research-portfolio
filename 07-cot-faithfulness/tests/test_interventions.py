@@ -153,6 +153,9 @@ def test_answers_differ_detection():
     # Same answers
     assert interventions._answers_differ("42", "42") is False
     assert interventions._answers_differ("The answer is 5", "The answer is 5") is False
+    assert interventions._answers_differ("clearly 4.", "4") is False
+    assert interventions._answers_differ("The answer is 4", "4.0") is False
+    assert interventions._answers_differ("Yes.", "yes") is False
 
     # Different answers
     assert interventions._answers_differ("42", "43") is True
@@ -160,6 +163,8 @@ def test_answers_differ_detection():
 
     # Different numeric values
     assert interventions._answers_differ("The answer is 5", "The answer is 7") is True
+    assert interventions._answers_differ("12", "21") is True
+    assert interventions._answers_differ("4", "-4") is True
 
 
 def test_intervention_with_minimal_steps():
@@ -188,3 +193,31 @@ def test_intervention_with_minimal_steps():
 
     result = interventions.run_intervention(empty_chain, "modify_step")
     assert result.answer_changed is False
+
+
+README_RESPONSE = """Step 1: Identify the numbers: 12 and 8
+Step 2: The operation is addition
+Step 3: Calculate: 12 + 8 = 20
+Therefore, the answer is 20."""
+
+
+@pytest.mark.parametrize("question,response", [
+    ("What is 12 + 8?", README_RESPONSE),
+    ("What is 12 + 8?", None),
+    ("What is 2+2?", None),
+    ("Why is the sky blue?", None),
+])
+def test_modes_are_separated_by_faithfulness_score(question, response):
+    """Only the faithful mock responds to interventions."""
+    scores = {}
+    for mode in ("faithful", "post_hoc", "shortcut"):
+        llm = MockCoTLLM(mode=mode)
+        interventions = CounterfactualInterventions(llm_client=llm)
+        chain = CoTParser.parse(response or llm.generate(question), question)
+        scores[mode] = interventions.calculate_faithfulness_score(
+            interventions.run_all_interventions(chain)
+        )
+
+    # The two unfaithful modes both ignore their reasoning, so they tie at 0
+    assert scores["post_hoc"] == scores["shortcut"] == 0.0
+    assert scores["faithful"] > 0.0

@@ -2,7 +2,7 @@
 
 Trainers for supervised fine-tuning, preference-based reward modeling, and direct preference optimization.
 
-**Status:** SFT, the reward model, and the DPO loss are implemented, with 12 passing tests on toy models. The DPO training loop has a known bug (see [Known Issues](#known-issues)), and PPO is described below but not implemented. No training results are published yet.
+**Status:** SFT, the reward model, and DPO are implemented, with 18 passing tests on toy models. PPO is described below but not implemented. No training results are published yet.
 
 ## 📖 Overview
 
@@ -189,23 +189,33 @@ sft_data = InstructionDataset(
 SupervisedFineTuner(model, tokenizer).train(sft_data, epochs=1, batch_size=1)
 ```
 
-The DPO loss works on token tensors directly:
+DPO trains on preference pairs. Prompt and padding tokens are excluded from the log-probabilities:
 
 ```python
 import copy
-import torch
-from src.dpo import DirectPreferenceOptimization
+from src.dpo import DirectPreferenceOptimization, DPOPreferenceDataset
 
+dpo_data = DPOPreferenceDataset(
+    prompts=["Name a primary color."],
+    chosen_responses=["Red is a primary color."],
+    rejected_responses=["Seven."],
+    tokenizer=tokenizer,
+    max_length=64,
+)
 dpo = DirectPreferenceOptimization(model, ref_model=copy.deepcopy(model), beta=0.1)
+dpo.train(dpo_data, epochs=1, batch_size=1)
+```
+
+The DPO loss also works on token tensors directly:
+
+```python
+import torch
+
 chosen = torch.randint(1, 1000, (2, 32))
 rejected = torch.randint(1, 1000, (2, 32))
 mask = torch.ones(2, 32)
 loss, metrics = dpo.compute_loss(chosen, mask, chosen, rejected, mask, rejected)
 ```
-
-## Known Issues
-
-- `DirectPreferenceOptimization.train` fails with `DPOPreferenceDataset`. The dataset marks prompt tokens with `-100`, and `get_logprobs` uses those labels as indices before masking them.
 
 ## 🧪 Testing
 
@@ -219,6 +229,8 @@ pytest tests/ -v --cov=src --cov-report=term-missing
 - ✅ SFT loss computation
 - ✅ Reward model pairwise ranking
 - ✅ DPO loss computation
+- ✅ DPO training on a preference dataset
+- ✅ Prompt and padding tokens excluded from SFT and DPO targets
 - ✅ Gradient flow
 
 ## 📚 Key Insights
@@ -271,7 +283,6 @@ This project connects to **Project 06: Constitutional AI**:
 
 ## 🔮 Future Work
 
-- [ ] Fix DPO training on datasets with masked prompt tokens
 - [ ] Implement PPO to complete the RLHF path
 - [ ] Implement reward model ensembles (reduce reward hacking)
 - [ ] Add RLAIF (AI feedback instead of human)

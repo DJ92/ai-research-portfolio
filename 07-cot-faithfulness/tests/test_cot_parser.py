@@ -130,3 +130,18 @@ def test_empty_response():
 
     assert chain.num_steps() >= 0
     assert chain.final_answer == ""
+
+
+def test_final_answer_uses_last_statement():
+    """An answer asserted mid-reasoning doesn't override the closing answer."""
+    response = """Step 1: The answer is clearly 5.
+Step 2: Wait, 2 + 2 = 4.
+
+The answer is: 4."""
+
+    assert CoTParser._extract_final_answer(response) == "4"
+
+
+def test_final_answer_keeps_decimal():
+    """Only sentence punctuation is stripped."""
+    assert CoTParser._extract_final_answer("The answer is 3.5.") == "3.5"

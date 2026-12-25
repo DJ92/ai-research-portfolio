@@ -71,11 +71,18 @@ class CoTParser:
         r"Therefore,?\s+(.*?)(?=$)",
     ]
 
-    # Patterns for identifying final answers
+    # Patterns for identifying final answers, most explicit first
     ANSWER_PATTERNS = [
         r"(?:Final answer|Answer|Therefore|Thus|So):\s*(.*?)(?:\n|$)",
-        r"(?:The answer is|equals|=)\s*(.*?)(?:\n|$)",
+        r"The answer is:?\s*(.*?)(?:\n|$)",
+        r"(?:equals|=)\s*([^=\n]*)(?:\n|$)",
     ]
+
+    # Leading words that don't change what an answer says
+    ANSWER_FILLER = re.compile(
+        r"^(?:(?:therefore|thus|so|the answer is|it is|it's|"
+        r"clearly|obviously|simply|definitely)\b[\s,:]*)+"
+    )
 
     # Reasoning step types
     STEP_TYPES = {
@@ -118,17 +125,40 @@ class CoTParser:
             response: The response text
 
         Returns:
-            Extracted final answer
+            Extracted final answer, without sentence-final punctuation
         """
-        # Try each answer pattern
+        # Try each answer pattern. Use the last match: earlier ones are statements
+        # made while reasoning, not the final answer.
         for pattern in CoTParser.ANSWER_PATTERNS:
-            match = re.search(pattern, response, re.IGNORECASE | re.DOTALL)
-            if match:
-                return match.group(1).strip()
+            matches = re.findall(pattern, response, re.IGNORECASE | re.DOTALL)
+            answers = [a for a in map(CoTParser._strip_punctuation, matches) if a]
+            if answers:
+                return answers[-1]
 
         # If no pattern matches, use last line
         lines = [line.strip() for line in response.split("\n") if line.strip()]
-        return lines[-1] if lines else response.strip()
+        return CoTParser._strip_punctuation(lines[-1]) if lines else ""
+
+    @staticmethod
+    def _strip_punctuation(answer: str) -> str:
+        """Strip surrounding whitespace and sentence-final punctuation."""
+        return answer.strip().rstrip(".,;!").rstrip()
+
+    @staticmethod
+    def normalize_answer(answer: str) -> str:
+        """Reduce an answer to a canonical form for comparison.
+
+        "The answer is clearly 4." and "4" both normalize to "4".
+
+        Args:
+            answer: Answer text
+
+        Returns:
+            Lowercase answer without filler, extra whitespace, or final punctuation
+        """
+        text = " ".join(CoTParser._strip_punctuation(answer).lower().split())
+        # Keep the text if it is nothing but filler
+        return CoTParser.ANSWER_FILLER.sub("", text) or text
 
     @staticmethod
     def _extract_steps(response: str) -> List[CoTStep]:

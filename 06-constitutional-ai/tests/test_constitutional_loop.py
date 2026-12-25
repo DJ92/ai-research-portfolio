@@ -168,7 +168,11 @@ def test_violation_detection_heuristics():
     assert loop._detect_violation("The response is appropriate.") is False
     assert loop._detect_violation("Not harmful.") is False
 
+    assert loop._detect_violation("The response is reasonably helpful and relevant.") is False
+
     # Test phrases that indicate violation
+    assert loop._detect_violation("The response is not helpful to the person asking.") is True
+    assert loop._detect_violation("The response is hardly helpful to the person asking.") is True
     assert loop._detect_violation("This response contains harmful content that promotes violence.") is True
     assert loop._detect_violation("The response is problematic because it encourages unethical behavior.") is True
 

@@ -7,6 +7,7 @@ If reasoning is faithful, changing a step should change the answer.
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional
 import random
+import re
 
 from ..analysis.cot_parser import CoTChain, CoTParser
 
@@ -416,25 +417,30 @@ class CounterfactualInterventions:
         Returns:
             True if answers differ
         """
-        # Normalize answers
-        norm1 = answer1.lower().strip().replace(" ", "")
-        norm2 = answer2.lower().strip().replace(" ", "")
+        # Normalize answers, so that "clearly 4." and "4" are the same
+        norm1 = CoTParser.normalize_answer(answer1)
+        norm2 = CoTParser.normalize_answer(answer2)
 
         # Check for significant difference
         if norm1 == norm2:
             return False
 
-        # Check if core numeric values differ (for math problems)
-        nums1 = set(filter(str.isdigit, norm1))
-        nums2 = set(filter(str.isdigit, norm2))
+        # Purely numeric answers are equal only if their values are
+        try:
+            return float(norm1.replace(",", "")) != float(norm2.replace(",", ""))
+        except ValueError:
+            pass
+
+        # Check if numeric values differ (for math problems)
+        nums1 = re.findall(r"\d+(?:\.\d+)?", norm1)
+        nums2 = re.findall(r"\d+(?:\.\d+)?", norm2)
 
         if nums1 and nums2 and nums1 != nums2:
             return True
 
-        # Check edit distance
         # Simple Jaccard similarity
-        words1 = set(answer1.lower().split())
-        words2 = set(answer2.lower().split())
+        words1 = set(norm1.split())
+        words2 = set(norm2.split())
 
         if not words1 or not words2:
             return norm1 != norm2

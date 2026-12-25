@@ -195,3 +195,24 @@ def test_faithfulness_calculation():
 
     is_faithful, confidence = analyzer._calculate_faithfulness(poor_metrics)
     assert is_faithful is False
+
+
+def test_posthoc_mode_is_flagged():
+    """The post-hoc mock is flagged; the faithful mock is not."""
+    flagged = {}
+    for mode in ("faithful", "post_hoc"):
+        llm = MockCoTLLM(mode=mode)
+        chain = CoTParser.parse(llm.generate("What is 12 + 8?"), "What is 12 + 8?")
+        result = FaithfulnessAnalyzer(llm_client=llm).analyze(chain)
+        flagged[mode] = "post_hoc_rationalization" in result.failure_modes
+
+    assert flagged == {"faithful": False, "post_hoc": True}
+
+
+def test_early_answer_must_match_whole_number():
+    """Answer 4 isn't 'mentioned early' by a step containing 14."""
+    steps = [CoTStep(i, text, "reasoning") for i, text in enumerate(
+        ["Start with 14 items", "Remove 10 items", "That leaves 4"], 1)]
+    chain = CoTChain(steps=steps, final_answer="4", question="Q", raw_response="")
+
+    assert FaithfulnessAnalyzer(llm_client=None)._detect_posthoc_patterns(chain) == 0.0

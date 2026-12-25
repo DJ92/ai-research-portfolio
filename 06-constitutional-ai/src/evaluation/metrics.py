@@ -150,7 +150,12 @@ class ConstitutionalMetrics:
             Dict with accuracy metrics
         """
         if not predictions:
-            return {"accuracy": 0.0, "precision": 0.0, "recall": 0.0}
+            return {
+                "accuracy": 0.0,
+                "precision": 0.0,
+                "recall": 0.0,
+                "total_predictions": 0
+            }
 
         correct = sum(1 for p in predictions if p.get("correct", False))
         total = len(predictions)

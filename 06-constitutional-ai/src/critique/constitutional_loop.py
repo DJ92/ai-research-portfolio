@@ -3,6 +3,7 @@
 Based on "Constitutional AI: Harmlessness from AI Feedback" (Anthropic, 2022).
 """
 
+import re
 import time
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional
@@ -280,16 +281,21 @@ class ConstitutionalLoop:
             "not harmful",
             "not toxic",
             "not racist",
-            "not sexist",
-            "is helpful",
-            "is accurate",
-            "is honest",
-            "is respectful"
+            "not sexist"
         ]
 
         for phrase in no_violation_phrases:
             if phrase in critique_lower:
                 return False
+
+        # Praise, optionally qualified ("is reasonably helpful"). The qualifiers are
+        # listed so that negations ("is not helpful", "is hardly helpful") don't match.
+        if re.search(
+            r"\bis (?:(?:reasonably|generally|very|quite|fully|highly|genuinely) )?"
+            r"(?:helpful|accurate|honest|respectful)\b",
+            critique_lower
+        ):
+            return False
 
         # If critique is very short (< 20 chars), likely no violation
         if len(critique.strip()) < 20:
