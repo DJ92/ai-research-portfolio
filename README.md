@@ -58,6 +58,6 @@ Each project has its own README and requirements. Projects 01, 02, and 04 need a
 
 ## Related Work
 
-- [Technical notes](https://dj92.github.io/interview-notes)
+- [Technical notes](https://dj92.github.io/tech-notes)
 - [GenAI](https://github.com/DJ92/genai)
 - [ML System Design](https://github.com/DJ92/ml-system-design)
