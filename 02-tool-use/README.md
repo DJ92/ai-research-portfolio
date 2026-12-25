@@ -356,7 +356,7 @@ tools:
 
 ## 📫 Questions?
 
-Open an issue or reach out at joshidheeraj1992@gmail.com
+Open an issue on this repository.
 
 ---
 

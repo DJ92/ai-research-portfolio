@@ -340,7 +340,6 @@ I write about these projects and AI research topics on my [technical blog](https
 
 ## 📫 Contact
 
-- Email: joshidheeraj1992@gmail.com
 - GitHub: [@DJ92](https://github.com/DJ92)
 - Blog: [dj92.github.io/interview-notes](https://dj92.github.io/interview-notes)
 
