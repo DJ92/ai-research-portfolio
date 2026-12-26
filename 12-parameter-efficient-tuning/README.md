@@ -1,5 +1,7 @@
 # Parameter-Efficient Fine-Tuning (PEFT)
 
+**Read the note:** [LoRA and Quantization](https://dj92.github.io/tech-notes/notes/peft-lora-quantization/)
+
 LoRA layers and weight quantization in PyTorch.
 
 **Status:** LoRA and quantized linear layers are implemented, with 8 passing tests. QLoRA training is described below but not implemented. No fine-tuning results are published yet.

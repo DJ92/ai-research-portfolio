@@ -1,5 +1,7 @@
 # RAG Components: Chunking and Embedding
 
+**Read the note:** [Long-Context LLMs](https://dj92.github.io/tech-notes/notes/long-context-llms/)
+
 The indexing side of a retrieval-augmented generation system.
 
 **Status:** partial. Chunking and embedding are implemented. Vector storage, retrieval, reranking, generation, and evaluation are not. No benchmark results are published yet.

@@ -1,5 +1,7 @@
 # Post-Training Methods: SFT, Reward Modeling, and DPO
 
+**Read the note:** [RLHF vs DPO](https://dj92.github.io/tech-notes/notes/alignment-rlhf-dpo/)
+
 Trainers for supervised fine-tuning, preference-based reward modeling, and direct preference optimization.
 
 **Status:** SFT, the reward model, and DPO are implemented, with 18 passing tests on toy models. PPO is described below but not implemented. No training results are published yet.

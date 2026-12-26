@@ -1,5 +1,7 @@
 # LLM Pre-training Techniques
 
+**Read the note:** [LLM Pre-training](https://dj92.github.io/tech-notes/notes/llm-pretraining/)
+
 Causal and masked language modeling objectives with a small training loop.
 
 **Status:** objectives implemented and tested (11 tests). The trainer and dataset have no tests yet, and no training results are published.

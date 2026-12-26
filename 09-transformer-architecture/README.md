@@ -1,5 +1,7 @@
 # Transformer Architecture from Scratch
 
+**Read the note:** [Transformer Architecture](https://dj92.github.io/tech-notes/notes/transformer-architecture/)
+
 A GPT-style transformer built from first principles: attention, positional encodings, and model architecture.
 
 **Status:** implemented, with 38 passing tests. No trained-model results are published yet. Local and sparse attention are placeholders.

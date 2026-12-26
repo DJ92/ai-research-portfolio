@@ -1,5 +1,7 @@
 # Constitutional AI & Preference Learning
 
+**Read the note:** [RLHF vs DPO](https://dj92.github.io/tech-notes/notes/alignment-rlhf-dpo/)
+
 Implementation of Constitutional AI's critique-revision loop and preference learning from AI feedback, based on Anthropic's research.
 
 **Status:** in progress. The code runs against a mock model only, and all 43 tests pass. No live-model results are published yet.

@@ -1,5 +1,7 @@
 # LLM Evaluation Framework
 
+**Read the note:** [LLM Evaluation](https://dj92.github.io/tech-notes/notes/llm-evaluation/)
+
 Building blocks for evaluating LLM outputs with automated metrics and an LLM-as-judge.
 
 **Status:** working components with unit tests. No benchmark results are published yet.
